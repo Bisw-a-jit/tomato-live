@@ -1,0 +1,53 @@
+CREATE TABLE IF NOT EXISTS users (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  role text NOT NULL CHECK (role IN ('customer','restaurant','rider','admin')),
+  email text UNIQUE,
+  password_hash text,
+  lat double precision,
+  lng double precision,
+  capacity int NOT NULL DEFAULT 0,
+  active_orders int NOT NULL DEFAULT 0,
+  -- the database itself refuses to overload a rider
+  CHECK (active_orders >= 0 AND active_orders <= capacity)
+);
+
+CREATE TABLE IF NOT EXISTS orders (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  customer_id uuid NOT NULL REFERENCES users(id),
+  restaurant_id uuid NOT NULL REFERENCES users(id),
+  rider_id uuid REFERENCES users(id),
+  status text NOT NULL DEFAULT 'PLACED'
+    CHECK (status IN ('PLACED','ACCEPTED','READY','PICKED_UP','DELIVERED','CANCELLED')),
+  total int NOT NULL CHECK (total > 0),
+  paid boolean NOT NULL DEFAULT false,
+  lat double precision NOT NULL,
+  lng double precision NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS idempotency_keys (
+  customer_id uuid NOT NULL REFERENCES users(id),
+  key text NOT NULL,
+  request_hash text NOT NULL,
+  order_id uuid NOT NULL REFERENCES orders(id),
+  PRIMARY KEY (customer_id, key)
+);
+
+CREATE TABLE IF NOT EXISTS offers (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  order_id uuid NOT NULL REFERENCES orders(id),
+  rider_id uuid NOT NULL REFERENCES users(id),
+  status text NOT NULL DEFAULT 'pending'
+    CHECK (status IN ('pending','accepted','expired','cancelled')),
+  expires_at timestamptz NOT NULL
+);
+-- at most one live (pending or accepted) offer per order
+CREATE UNIQUE INDEX IF NOT EXISTS one_live_offer_per_order
+  ON offers(order_id) WHERE status IN ('pending','accepted');
+
+CREATE TABLE IF NOT EXISTS payment_events (
+  id text PRIMARY KEY,  -- a replayed webhook hits this key
+  order_id uuid NOT NULL REFERENCES orders(id),
+  received_at timestamptz NOT NULL DEFAULT now()
+);
