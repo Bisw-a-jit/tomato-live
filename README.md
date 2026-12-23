@@ -18,4 +18,5 @@ API docs: http://localhost:8000/docs
 
 ## Status
 Done: auth and roles, schema, error format, eval hook, orders, state machine, idempotency, payment webhook.
-Next: locations, dispatch, tracking, AI support.
+Done (day 3): rider locations (Redis GEO), queue-driven dispatch worker, offers with 30s timeout, accept endpoint, race tests.
+Next: live tracking + ETA, AI support, simulator.

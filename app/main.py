@@ -1,14 +1,19 @@
+import asyncio
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
-from app import auth, config, db, errors, eval_hooks, orders, payments
+from app import auth, config, db, errors, dispatch, eval_hooks, orders, payments, riders
 
 
 @asynccontextmanager
 async def lifespan(_):
     await db.connect()
+    tasks = dispatch.start() if config.RUN_DISPATCH_WORKER else []
     yield
+    for t in tasks:
+        t.cancel()
+    await asyncio.gather(*tasks, return_exceptions=True)
     await db.close()
 
 
@@ -17,6 +22,7 @@ errors.install(app)
 app.include_router(auth.router)
 app.include_router(orders.router)
 app.include_router(payments.router)
+app.include_router(riders.router)
 if config.ENABLE_EVAL_HOOKS:
     app.include_router(eval_hooks.router)
 

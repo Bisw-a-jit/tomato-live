@@ -7,7 +7,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Header, Response
 from pydantic import AliasChoices, BaseModel, Field, model_validator
 
-from app import db
+from app import db, dispatch
 from app.auth import require
 from app.errors import AppError
 
@@ -179,13 +179,14 @@ async def change_status(order_id: UUID, body: StatusChange,
         updated = await con.fetchrow(
             "UPDATE orders SET status = $2, updated_at = now() WHERE id = $1 RETURNING *", order_id, new)
 
-        if new in ("DELIVERED", "CANCELLED") and o["rider_id"]:  # the rider has a free slot again
-            await con.execute(
-                "UPDATE users SET active_orders = active_orders - 1 WHERE id = $1 AND active_orders > 0",
-                o["rider_id"])
         if new == "CANCELLED":
             await con.execute(
                 "UPDATE offers SET status = 'cancelled' WHERE order_id = $1 AND status IN ('pending','accepted')",
                 order_id)
-        # Day 3: when new == "READY", put the order on the dispatch queue here.
+        if new in ("DELIVERED", "CANCELLED") and o["rider_id"]:  # the rider has a free slot again
+            await con.execute(
+                "UPDATE users SET active_orders = active_orders - 1 WHERE id = $1 AND active_orders > 0",
+                o["rider_id"])
+    if new == "READY":  # after commit, so the worker is guaranteed to see the READY order
+        await dispatch.enqueue(order_id)
     return order_json(updated)

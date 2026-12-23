@@ -11,7 +11,7 @@ redis: Redis | None = None
 
 async def connect():
     global pool, redis
-    pool = await asyncpg.create_pool(config.DATABASE_URL, min_size=1, max_size=10)
+    pool = await asyncpg.create_pool(config.DATABASE_URL, min_size=1, max_size=12)
     redis = Redis.from_url(config.REDIS_URL, decode_responses=True)
     schema = (Path(__file__).parent / "schema.sql").read_text()
     async with pool.acquire() as con, con.transaction():

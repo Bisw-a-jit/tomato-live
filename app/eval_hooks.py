@@ -2,7 +2,10 @@
 from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
+import time
+
 from app import db
+from app.dispatch import GEO, SEEN
 from app.auth import make_token
 
 router = APIRouter(prefix="/api/eval", tags=["eval"])
@@ -35,4 +38,10 @@ async def create_actors(body: Actors):
                 role, body.near.lat, body.near.lng, capacity, count)
             out[key] = [{"id": str(r["id"]), "token": make_token(r["id"], role),
                          **({"capacity": capacity} if role == "rider" else {})} for r in rows]
+    if out.get("riders"):  # riders start online at `near`, until their own pings say otherwise
+        async with db.redis.pipeline(transaction=False) as p:
+            for r in out["riders"]:
+                p.geoadd(GEO, (body.near.lng, body.near.lat, r["id"]))
+                p.zadd(SEEN, {r["id"]: time.time()})
+            await p.execute()
     return out
