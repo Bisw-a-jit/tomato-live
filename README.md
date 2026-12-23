@@ -13,8 +13,9 @@ API docs: http://localhost:8000/docs
 | DATABASE_URL | Postgres connection string |
 | REDIS_URL | Redis connection string |
 | JWT_SECRET | Long random string (32+ characters) |
+| WEBHOOK_SECRET | Payment webhook signing secret (`whsec_aiopen_r2_test` for the brief's tests) |
 | ENABLE_EVAL_HOOKS | `true` enables `/api/eval/actors` |
 
 ## Status
-Done: auth and roles, schema, error format, eval actor hook.
-Next: orders, payments, locations, dispatch, tracking, AI support.
+Done: auth and roles, schema, error format, eval hook, orders, state machine, idempotency, payment webhook.
+Next: locations, dispatch, tracking, AI support.

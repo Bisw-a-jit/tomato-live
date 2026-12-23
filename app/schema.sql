@@ -18,7 +18,7 @@ CREATE TABLE IF NOT EXISTS orders (
   rider_id uuid REFERENCES users(id),
   status text NOT NULL DEFAULT 'PLACED'
     CHECK (status IN ('PLACED','ACCEPTED','READY','PICKED_UP','DELIVERED','CANCELLED')),
-  total int NOT NULL CHECK (total > 0),
+  total numeric(12,2) NOT NULL CHECK (total > 0),
   paid boolean NOT NULL DEFAULT false,
   lat double precision NOT NULL,
   lng double precision NOT NULL,
@@ -51,3 +51,9 @@ CREATE TABLE IF NOT EXISTS payment_events (
   order_id uuid NOT NULL REFERENCES orders(id),
   received_at timestamptz NOT NULL DEFAULT now()
 );
+
+-- upgrades for databases created on day 1 (safe to run on every start)
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS items jsonb NOT NULL DEFAULT '[]'::jsonb;
+ALTER TABLE orders ALTER COLUMN total TYPE numeric(12,2);
+CREATE INDEX IF NOT EXISTS orders_restaurant_idx ON orders(restaurant_id);
+CREATE INDEX IF NOT EXISTS orders_status_idx ON orders(status);

@@ -7,6 +7,7 @@ services:
       REDIS_URL: redis://redis:6379/0
       JWT_SECRET: local-dev-only-secret-change-me-please
       ENABLE_EVAL_HOOKS: "true"
+      WEBHOOK_SECRET: whsec_aiopen_r2_test
     depends_on:
       postgres: {condition: service_healthy}
       redis: {condition: service_started}
