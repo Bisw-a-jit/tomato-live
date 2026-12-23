@@ -7,7 +7,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Header, Response
 from pydantic import AliasChoices, BaseModel, Field, model_validator
 
-from app import db, dispatch
+from app import db, dispatch, events
 from app.auth import require
 from app.errors import AppError
 
@@ -189,4 +189,7 @@ async def change_status(order_id: UUID, body: StatusChange,
                 o["rider_id"])
     if new == "READY":  # after commit, so the worker is guaranteed to see the READY order
         await dispatch.enqueue(order_id)
+    if new in ("DELIVERED", "CANCELLED") and o["rider_id"]:
+        await db.redis.srem(f"rider:orders:{o['rider_id']}", str(order_id))  # stop sending this rider's pings here
+    await events.publish(order_id, "status")
     return order_json(updated)

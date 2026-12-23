@@ -8,7 +8,7 @@ from uuid import UUID
 from fastapi import APIRouter, Header, Request
 from pydantic import BaseModel, Field, ValidationError
 
-from app import config, db
+from app import config, db, events
 from app.errors import AppError
 
 router = APIRouter(prefix="/api/payments", tags=["payments"])
@@ -72,4 +72,5 @@ async def webhook(request: Request, x_signature: str | None = Header(None)):
                 "UPDATE orders SET paid = true, updated_at = now(), "
                 "status = CASE WHEN status = 'PLACED' THEN 'ACCEPTED' ELSE status END WHERE id = $1",
                 data.order_id)
+    await events.publish(data.order_id, "status")
     return {"received": True, "duplicate": False}

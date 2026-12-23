@@ -51,7 +51,8 @@ time.sleep(1.5)
 check("nobody else is offered it afterwards", not api.offers(far_r) and not api.offers(near_r))
 
 # 5: capacity accounting stays exact (one slot, parallel accepts, then a delivery frees it)
-b = api.actors(riders=1, capacity=1)
+live.clear(); LAT = 18.40  # a different city block of the map, so earlier riders cannot interfere
+b = api.actors(riders=1, capacity=1, near=(LAT, LNG))
 cust, rest, rider = b["customers"][0], b["restaurants"][0], b["riders"][0]
 keep(rider, LAT, LNG)
 o1, o2 = api.ready_order(cust, rest), api.ready_order(cust, rest)
@@ -68,7 +69,8 @@ nxt = wait_for(lambda: api.offers(rider), timeout=15)
 check("after delivery the slot is free again (exact accounting)", bool(nxt) and nxt[0]["order_id"] == second_order, nxt)
 
 # 6: stampede. 6 riders x capacity 2 = 12 slots, 20 orders, riders accept instantly
-c = api.actors(riders=6, capacity=2)
+live.clear(); LAT = 19.40
+c = api.actors(riders=6, capacity=2, near=(LAT, LNG))
 cust, rest, riders = c["customers"][0], c["restaurants"][0], c["riders"]
 for i, r in enumerate(riders):
     keep(r, LAT + 0.001 * i, LNG)
@@ -95,7 +97,8 @@ check("12 slots fill with 20 orders (none lost, none doubled)", len(assigned) ==
 
 # 7 (optional): silent riders go offline
 if OFFLINE:
-    d = api.actors(riders=1, capacity=2)
+    live.clear(); LAT = 20.40
+    d = api.actors(riders=1, capacity=2, near=(LAT, LNG))
     cust, rest, rider = d["customers"][0], d["restaurants"][0], d["riders"][0]
     api.ping(rider, LAT, LNG)
     time.sleep(OFFLINE + 3)

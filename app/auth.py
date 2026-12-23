@@ -22,15 +22,19 @@ def make_token(user_id, role: str) -> str:
     return jwt.encode(claims, config.JWT_SECRET, algorithm="HS256")
 
 
+def decode_token(token: str | None) -> dict:
+    if not token:
+        raise AppError(401, "UNAUTHORIZED", "Missing bearer token")
+    try:
+        return jwt.decode(token, config.JWT_SECRET, algorithms=["HS256"])
+    except jwt.PyJWTError:
+        raise AppError(401, "UNAUTHORIZED", "Invalid or expired token")
+
+
 def require(*roles: str):
     """Dependency: valid token AND one of the given roles."""
     def check(cred: HTTPAuthorizationCredentials | None = Depends(bearer)) -> dict:
-        if cred is None:
-            raise AppError(401, "UNAUTHORIZED", "Missing bearer token")
-        try:
-            user = jwt.decode(cred.credentials, config.JWT_SECRET, algorithms=["HS256"])
-        except jwt.PyJWTError:
-            raise AppError(401, "UNAUTHORIZED", "Invalid or expired token")
+        user = decode_token(cred.credentials if cred else None)
         if user["role"] not in roles:
             raise AppError(403, "FORBIDDEN", "Your role cannot do this")
         return user

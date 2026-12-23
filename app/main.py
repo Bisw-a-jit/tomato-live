@@ -3,7 +3,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
-from app import auth, config, db, errors, dispatch, eval_hooks, orders, payments, riders
+from app import auth, config, db, errors, dispatch, eval_hooks, orders, payments, riders, tracking
 
 
 @asynccontextmanager
@@ -23,6 +23,7 @@ app.include_router(auth.router)
 app.include_router(orders.router)
 app.include_router(payments.router)
 app.include_router(riders.router)
+app.include_router(tracking.router)
 if config.ENABLE_EVAL_HOOKS:
     app.include_router(eval_hooks.router)
 

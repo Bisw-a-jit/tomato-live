@@ -4,7 +4,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 
-from app import db
+from app import db, events
 from app.auth import require
 from app.dispatch import GEO, SEEN
 from app.errors import AppError
@@ -31,7 +31,10 @@ async def ping_location(rider_id: UUID, body: Ping, user: dict = Depends(rider_o
     async with db.redis.pipeline(transaction=False) as p:
         p.geoadd(GEO, (body.lng, body.lat, str(rider_id)))
         p.zadd(SEEN, {str(rider_id): time.time()})
-        await p.execute()
+        p.smembers(f"rider:orders:{rider_id}")  # the orders this rider is carrying (kept in Redis too)
+        carrying = (await p.execute())[2]
+    for order_id in carrying:  # tell each customer's live stream, still without touching Postgres
+        await events.publish(order_id, "location", lat=body.lat, lng=body.lng)
     return {"ok": True}
 
 
@@ -92,5 +95,7 @@ async def accept_offer(rider_id: UUID, offer_id: UUID, user: dict = Depends(ride
     }
     if outcome in errors:
         raise AppError(*errors[outcome])
+    await db.redis.sadd(f"rider:orders:{rider_id}", str(order_id))
+    await events.publish(order_id, "assigned")
     return {"offer_id": str(offer_id), "order_id": str(order_id), "status": "accepted",
             "order": order_json(order)}
