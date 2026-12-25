@@ -49,6 +49,9 @@ whose last ping is older than 60 s is skipped in every query, and the sweeper re
    re-queues READY orders that have no live offer. Postgres is the truth, so a lost queue entry or a restart
    cannot strand an order.
 
+If no rider takes a READY order within 15 minutes (`GIVE_UP_MINUTES`), the sweeper cancels it, so abandoned orders
+cannot hold riders or pile up forever.
+
 ### How double assignment is prevented (several independent layers)
 - A unique partial index allows **one live (pending/accepted) offer per order**.
 - Accepting locks the order row, then the offer row, then claims capacity with one statement:

@@ -8,7 +8,7 @@ import asyncio
 import logging
 import time
 
-from app import config, db
+from app import config, db, events
 
 log = logging.getLogger("dispatch")
 GEO, SEEN = "riders:geo", "riders:seen"          # rider positions, rider last-ping times
@@ -109,6 +109,17 @@ async def sweeper() -> None:
                     "LIMIT 500")
                 for r in needy:
                     await enqueue(r["id"])
+            if tick % 10 == 0:  # give up on orders that no rider has taken for too long
+                stuck = await db.pool.fetch(
+                    "UPDATE orders SET status = 'CANCELLED', updated_at = now() "
+                    "WHERE status = 'READY' AND rider_id IS NULL "
+                    "AND updated_at < now() - make_interval(secs => $1) RETURNING id",
+                    config.GIVE_UP_MINUTES * 60)
+                for r in stuck:  # the UPDATE re-checks rider_id after waiting for any accept in progress
+                    await db.pool.execute("INSERT INTO order_events (order_id, kind) VALUES ($1, 'CANCELLED')", r["id"])
+                    await db.pool.execute("UPDATE offers SET status = 'cancelled' "
+                                          "WHERE order_id = $1 AND status IN ('pending','accepted')", r["id"])
+                    await events.publish(r["id"], "status")
             if tick % 10 == 0:  # forget riders that went silent
                 stale = await db.redis.zrangebyscore(SEEN, "-inf", time.time() - config.RIDER_OFFLINE_SECONDS)
                 if stale:

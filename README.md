@@ -16,7 +16,7 @@ Interactive API docs (OpenAPI) at `/docs`.
 | REDIS_URL | Optional. Defaults to the Redis bundled in the container |
 | ANTHROPIC_API_KEY, ANTHROPIC_MODEL | Optional. Enables the Claude-powered support answers (default model `claude-haiku-5-5`) |
 | ADMIN_EMAIL, ADMIN_PASSWORD | Optional. Creates an admin account at startup |
-| OFFER_TTL_SECONDS, DISPATCH_RADIUS_KM, RIDER_OFFLINE_SECONDS | Optional. Defaults 30, 10, 60 |
+| OFFER_TTL_SECONDS, DISPATCH_RADIUS_KM, RIDER_OFFLINE_SECONDS, GIVE_UP_MINUTES | Optional. Defaults 30, 10, 60, 15 |
 
 ## API
 All errors: `{"error": {"code", "message", "details"}}`. Auth: `Authorization: Bearer <jwt>`.

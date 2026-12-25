@@ -14,3 +14,4 @@ ANTHROPIC_API_KEY = os.getenv("ANTHROPIC_API_KEY")  # optional: without it, supp
 ANTHROPIC_MODEL = os.getenv("ANTHROPIC_MODEL", "claude-haiku-5-5")
 ADMIN_EMAIL = os.getenv("ADMIN_EMAIL")        # optional: seeds an admin account at startup
 ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD")
+GIVE_UP_MINUTES = float(os.getenv("GIVE_UP_MINUTES", "15"))  # READY orders nobody takes in this time are cancelled

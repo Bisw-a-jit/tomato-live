@@ -1,6 +1,6 @@
 """Dispatch + location checks.  python tests/day3_check.py [base_url] [offer_ttl_seconds] [offline_seconds]
 Pass the offline seconds only if the server runs with a short RIDER_OFFLINE_SECONDS (else it waits 60s+)."""
-import sys, threading, time
+import atexit, sys, threading, time
 from concurrent.futures import ThreadPoolExecutor
 from helpers import Api, wait_for
 
@@ -8,6 +8,7 @@ BASE = sys.argv[1] if len(sys.argv) > 1 else "http://localhost:8000"
 TTL = float(sys.argv[2]) if len(sys.argv) > 2 else 30
 OFFLINE = float(sys.argv[3]) if len(sys.argv) > 3 else None
 api, failures = Api(BASE), 0
+atexit.register(lambda: api.cleanup())  # runs even if the script crashes, so no orders are left behind
 LAT, LNG = 17.40, 78.48
 
 
@@ -109,6 +110,5 @@ if OFFLINE:
     api.ping(rider, LAT, LNG)
     check("after pinging again the rider gets the waiting order", bool(wait_for(lambda: api.offers(rider), 15)))
 
-api.cleanup()
 print("\nALL PASSED" if not failures else f"\n{failures} FAILED")
 sys.exit(1 if failures else 0)
