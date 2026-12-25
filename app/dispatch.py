@@ -106,7 +106,9 @@ async def sweeper() -> None:
                 needy = await db.pool.fetch(
                     "SELECT o.id FROM orders o WHERE o.status = 'READY' AND o.rider_id IS NULL "
                     "AND NOT EXISTS (SELECT 1 FROM offers f WHERE f.order_id = o.id AND f.status = 'pending') "
-                    "LIMIT 500")
+                    # oldest first, and only a batch per pass: when riders are all busy, retrying hundreds of
+                    # waiting orders every 3 s would burn CPU for nothing
+                    "ORDER BY o.updated_at LIMIT 60")
                 for r in needy:
                     await enqueue(r["id"])
             if tick % 10 == 0:  # give up on orders that no rider has taken for too long
