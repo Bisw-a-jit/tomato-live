@@ -6,7 +6,7 @@ from pydantic import BaseModel, Field
 
 from app import db, events
 from app.auth import require
-from app.dispatch import GEO, SEEN
+from app.dispatch import GEO, SEEDED, SEEN
 from app.errors import AppError
 from app.orders import order_json
 
@@ -32,6 +32,7 @@ async def ping_location(rider_id: UUID, body: Ping, user: dict = Depends(rider_o
         p.geoadd(GEO, (body.lng, body.lat, str(rider_id)))
         p.zadd(SEEN, {str(rider_id): time.time()})
         p.smembers(f"rider:orders:{rider_id}")  # the orders this rider is carrying (kept in Redis too)
+        p.srem(SEEDED, str(rider_id))  # a real ping: this rider is no longer a placeholder
         carrying = (await p.execute())[2]
     for order_id in carrying:  # tell each customer's live stream, still without touching Postgres
         await events.publish(order_id, "location", lat=body.lat, lng=body.lng)

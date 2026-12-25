@@ -29,14 +29,15 @@ def check(name, ok, got=""):
 
 
 # 1-4: nearest first, timeout moves on, late accept refused, winner gets the order
-a = api.actors(riders=3, capacity=2)
+a = api.actors(riders=4, capacity=2)
 cust, rest = a["customers"][0], a["restaurants"][0]
-near_r, mid_r, far_r = a["riders"]
+near_r, mid_r, far_r, ghost = a["riders"]  # ghost: created at the restaurant's exact spot but never pings
 keep(near_r, LAT + 0.001, LNG); keep(mid_r, LAT + 0.01, LNG); keep(far_r, LAT + 0.02, LNG)
 oid = api.ready_order(cust, rest)
 first = wait_for(lambda: api.offers(near_r))
 check("nearest rider is offered the order first", bool(first) and first[0]["order_id"] == oid, first)
 check("farther riders get nothing yet", not api.offers(mid_r) and not api.offers(far_r))
+check("a never-pinged placeholder rider is not preferred over real ones", not api.offers(ghost))
 second = wait_for(lambda: api.offers(mid_r), timeout=TTL + 15)
 check(f"no accept in {TTL:g}s -> offer moves to the next rider", bool(second) and second[0]["order_id"] == oid, second)
 check("the first rider's offer is gone", not api.offers(near_r))

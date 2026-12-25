@@ -12,6 +12,7 @@ from app import config, db
 
 log = logging.getLogger("dispatch")
 GEO, SEEN = "riders:geo", "riders:seen"          # rider positions, rider last-ping times
+SEEDED = "riders:seeded"                         # riders placed by the test hook that have never pinged
 QUEUE, QUEUED = "dispatch:queue", "dispatch:queued"
 REOFFER_COOLDOWN_SECONDS = 60                    # don't re-offer an order to the same rider sooner
 
@@ -31,7 +32,12 @@ async def online_riders_near(lat: float, lng: float) -> list[str]:
         return []
     seen = await db.redis.zmscore(SEEN, ids)
     cutoff = time.time() - config.RIDER_OFFLINE_SECONDS
-    return [i for i, t in zip(ids, seen) if t is not None and t >= cutoff]
+    online = [i for i, t in zip(ids, seen) if t is not None and t >= cutoff]
+    if not online:
+        return []
+    ghost = await db.redis.smismember(SEEDED, online)
+    # Riders who really pinged come first (nearest first); never-pinged seeded riders are only a fallback.
+    return [i for i, g in zip(online, ghost) if not g] + [i for i, g in zip(online, ghost) if g]
 
 
 async def dispatch_order(order_id: str) -> None:
@@ -108,6 +114,7 @@ async def sweeper() -> None:
                 if stale:
                     await db.redis.zrem(GEO, *stale)
                     await db.redis.zrem(SEEN, *stale)
+                    await db.redis.srem(SEEDED, *stale)
         except asyncio.CancelledError:
             raise
         except Exception:

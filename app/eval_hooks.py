@@ -5,7 +5,7 @@ from pydantic import BaseModel, Field
 import time
 
 from app import db
-from app.dispatch import GEO, SEEN
+from app.dispatch import GEO, SEEDED, SEEN
 from app.auth import make_token
 
 router = APIRouter(prefix="/api/eval", tags=["eval"])
@@ -47,5 +47,6 @@ async def create_actors(body: Actors):
             for r in out["riders"]:
                 p.geoadd(GEO, (body.near.lng, body.near.lat, r["id"]))
                 p.zadd(SEEN, {r["id"]: time.time()})
+                p.sadd(SEEDED, r["id"])
             await p.execute()
     return out
