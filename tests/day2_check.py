@@ -1,5 +1,5 @@
 """Live checks for orders + payments. Usage: python tests/day2_check.py [base_url] [webhook_secret]"""
-import hashlib, hmac, json, sys, time, urllib.error, urllib.request
+import hashlib, hmac, json, sys, time, urllib.error, urllib.request, uuid
 from concurrent.futures import ThreadPoolExecutor
 
 BASE = sys.argv[1] if len(sys.argv) > 1 else "http://localhost:8000"
@@ -62,12 +62,12 @@ check("another customer cannot read it -> 403", s == 403, (s, e))
 s, e = call("POST", f"/api/orders/{oid}/status", {"status": "ACCEPTED"}, rest["token"])
 check("accept before payment -> 409 PAYMENT_REQUIRED", s == 409 and e["error"]["code"] == "PAYMENT_REQUIRED", (s, e))
 
-event = {"id": "evt_1", "type": "payment.succeeded", "data": {"order_id": oid, "amount": 300}}
+event = {"id": "evt_" + uuid.uuid4().hex, "type": "payment.succeeded", "data": {"order_id": oid, "amount": 300}}
 s, e = webhook(event, sig="t=1,v1=deadbeef")
 check("forged signature -> 401", s == 401, (s, e))
 s, e = webhook(event, t=int(time.time()) - 3600)
 check("correctly signed but old (replay) -> 401", s == 401 and e["error"]["code"] == "WEBHOOK_EXPIRED", (s, e))
-s, e = webhook({**event, "id": "evt_bad", "data": {"order_id": oid, "amount": 1}})
+s, e = webhook({**event, "id": "evt_bad_" + uuid.uuid4().hex, "data": {"order_id": oid, "amount": 1}})
 check("wrong amount -> 422", s == 422, (s, e))
 s, e = webhook(event)
 check("valid webhook -> 200", s == 200 and e["duplicate"] is False, (s, e))

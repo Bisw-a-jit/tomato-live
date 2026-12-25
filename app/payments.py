@@ -61,10 +61,10 @@ async def webhook(request: Request, x_signature: str | None = Header(None)):
             raise AppError(404, "ORDER_NOT_FOUND", "No such order")
         if data.amount != order["total"]:
             raise AppError(422, "AMOUNT_MISMATCH", "Paid amount does not match the order total")
-        # The event id is a primary key: the same event can only be processed once.
+        # (event id, order id) is unique: the same event can only be processed once for an order.
         first_time = await con.fetchval(
             "INSERT INTO payment_events (id, order_id) VALUES ($1, $2) "
-            "ON CONFLICT (id) DO NOTHING RETURNING id", event.id, data.order_id)
+            "ON CONFLICT (id, order_id) DO NOTHING RETURNING id", event.id, data.order_id)
         if first_time is None:
             return {"received": True, "duplicate": True}
         if not order["paid"]:

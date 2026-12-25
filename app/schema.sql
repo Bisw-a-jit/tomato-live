@@ -47,10 +47,13 @@ CREATE UNIQUE INDEX IF NOT EXISTS one_live_offer_per_order
   ON offers(order_id) WHERE status IN ('pending','accepted');
 
 CREATE TABLE IF NOT EXISTS payment_events (
-  id text PRIMARY KEY,  -- a replayed webhook hits this key
+  id text NOT NULL,
   order_id uuid NOT NULL REFERENCES orders(id),
   received_at timestamptz NOT NULL DEFAULT now()
 );
+-- a replayed webhook hits this key (event id + order), so a test harness reusing "evt_1" on a new order still works
+ALTER TABLE payment_events DROP CONSTRAINT IF EXISTS payment_events_pkey;
+CREATE UNIQUE INDEX IF NOT EXISTS payment_events_id_order ON payment_events(id, order_id);
 
 -- upgrades for databases created on day 1 (safe to run on every start)
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS items jsonb NOT NULL DEFAULT '[]'::jsonb;
