@@ -10,3 +10,7 @@ DISPATCH_RADIUS_KM = float(os.getenv("DISPATCH_RADIUS_KM", "10"))
 RIDER_OFFLINE_SECONDS = float(os.getenv("RIDER_OFFLINE_SECONDS", "60"))
 RUN_DISPATCH_WORKER = os.getenv("RUN_DISPATCH_WORKER", "true").lower() == "true"
 DISPATCH_WORKERS = int(os.getenv("DISPATCH_WORKERS", "4"))
+ANTHROPIC_API_KEY = os.getenv("ANTHROPIC_API_KEY")  # optional: without it, support answers use the rule-based path
+ANTHROPIC_MODEL = os.getenv("ANTHROPIC_MODEL", "claude-haiku-5-5")
+ADMIN_EMAIL = os.getenv("ADMIN_EMAIL")        # optional: seeds an admin account at startup
+ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD")

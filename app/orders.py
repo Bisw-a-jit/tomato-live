@@ -126,6 +126,7 @@ async def create_order(
             "VALUES ($1,$2,$3,$4::jsonb,$5,$6) RETURNING *",
             user["sub"], body.restaurant_id, total,
             json.dumps(body.model_dump(mode="json")["items"]), lat, lng)
+        await con.execute("INSERT INTO order_events (order_id, kind) VALUES ($1, 'PLACED')", order["id"])
         if idempotency_key:
             await con.execute(
                 "INSERT INTO idempotency_keys (customer_id, key, request_hash, order_id) VALUES ($1,$2,$3,$4)",
@@ -178,6 +179,7 @@ async def change_status(order_id: UUID, body: StatusChange,
 
         updated = await con.fetchrow(
             "UPDATE orders SET status = $2, updated_at = now() WHERE id = $1 RETURNING *", order_id, new)
+        await con.execute("INSERT INTO order_events (order_id, kind) VALUES ($1, $2)", order_id, new)
 
         if new == "CANCELLED":
             await con.execute(

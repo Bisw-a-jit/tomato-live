@@ -85,6 +85,7 @@ async def accept_offer(rider_id: UUID, offer_id: UUID, user: dict = Depends(ride
                 "UPDATE orders SET rider_id = $2, updated_at = now() WHERE id = $1 RETURNING *",
                 order_id, rider_id)
             await con.execute("UPDATE offers SET status = 'accepted' WHERE id = $1", offer_id)
+            await con.execute("INSERT INTO order_events (order_id, kind) VALUES ($1, 'RIDER_ASSIGNED')", order_id)
             outcome = "ok"
 
     errors = {

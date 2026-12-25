@@ -68,6 +68,9 @@ async def webhook(request: Request, x_signature: str | None = Header(None)):
         if first_time is None:
             return {"received": True, "duplicate": True}
         if not order["paid"]:
+            await con.execute("INSERT INTO order_events (order_id, kind) VALUES ($1, 'PAID')", data.order_id)
+            if order["status"] == "PLACED":
+                await con.execute("INSERT INTO order_events (order_id, kind) VALUES ($1, 'ACCEPTED')", data.order_id)
             await con.execute(
                 "UPDATE orders SET paid = true, updated_at = now(), "
                 "status = CASE WHEN status = 'PLACED' THEN 'ACCEPTED' ELSE status END WHERE id = $1",

@@ -6,6 +6,27 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
 
 
+from pydantic import BaseModel
+
+
+class ErrorDetail(BaseModel):
+    code: str
+    message: str
+    details: list | None = None
+
+
+class ErrorResponse(BaseModel):
+    """Every non-2xx response has exactly this shape."""
+    error: ErrorDetail
+
+
+# attached to every route in the OpenAPI docs, so /docs shows our real error format
+DOC_RESPONSES = {code: {"model": ErrorResponse, "description": text} for code, text in {
+    401: "Missing or invalid token", 403: "Not allowed for this role or this order", 404: "Not found",
+    409: "Conflict (illegal state change, expired offer, ...)", 422: "Validation error",
+    429: "Rate limited"}.items()}
+
+
 class AppError(Exception):
     def __init__(self, status: int, code: str, message: str):
         self.status, self.code, self.message = status, code, message

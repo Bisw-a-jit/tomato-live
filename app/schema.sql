@@ -57,3 +57,12 @@ ALTER TABLE orders ADD COLUMN IF NOT EXISTS items jsonb NOT NULL DEFAULT '[]'::j
 ALTER TABLE orders ALTER COLUMN total TYPE numeric(12,2);
 CREATE INDEX IF NOT EXISTS orders_restaurant_idx ON orders(restaurant_id);
 CREATE INDEX IF NOT EXISTS orders_status_idx ON orders(status);
+
+-- timeline of every order: used by support answers and delay classification
+CREATE TABLE IF NOT EXISTS order_events (
+  id bigserial PRIMARY KEY,
+  order_id uuid NOT NULL REFERENCES orders(id),
+  kind text NOT NULL,  -- PLACED, PAID, ACCEPTED, READY, RIDER_ASSIGNED, PICKED_UP, DELIVERED, CANCELLED
+  at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS order_events_order_idx ON order_events(order_id, at);
