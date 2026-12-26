@@ -33,7 +33,14 @@ if config.ENABLE_EVAL_HOOKS:
     app.include_router(eval_hooks.router)
 
 
-@app.get("/health")
+@app.api_route("/", methods=["GET", "HEAD"], include_in_schema=False)
+async def root():
+    """Landing response, so opening the bare link shows the service is up and where to look."""
+    return {"service": "Tomato Live", "status": "running", "docs": "/docs", "health": "/health",
+            "tracking": "GET /api/orders/{id}/track (SSE)"}
+
+
+@app.api_route("/health", methods=["GET", "HEAD"])
 async def health():
     await db.pool.fetchval("SELECT 1")
     await db.redis.ping()
