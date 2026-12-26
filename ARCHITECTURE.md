@@ -23,6 +23,30 @@ One deployable (FastAPI), with Postgres as the source of truth and Redis for fas
    idempotency keys               tracking, rate limits
 ```
 
+## Data model
+Postgres (created automatically at startup from `app/schema.sql`):
+
+| Table | Key columns | Notes |
+|---|---|---|
+| `users` | id, role (customer / restaurant / rider / admin), email, password_hash, lat, lng, capacity, active_orders | `CHECK (active_orders BETWEEN 0 AND capacity)`: the database refuses to overload a rider |
+| `orders` | id, customer_id, restaurant_id, rider_id (null until accepted), status, total, paid, items (jsonb), lat, lng, created_at, updated_at | status is constrained to the six legal values |
+| `order_events` | order_id, kind (PLACED, PAID, ACCEPTED, READY, RIDER_ASSIGNED, PICKED_UP, DELIVERED, CANCELLED), at | timeline used for support answers and delay classification |
+| `offers` | id, order_id, rider_id, status (pending / accepted / expired / cancelled), expires_at | unique partial index: one pending-or-accepted offer per order |
+| `idempotency_keys` | (customer_id, key), request_hash, order_id | makes `POST /api/orders` safe to repeat |
+| `payment_events` | (id, order_id) unique | makes a repeated webhook a no-op |
+
+Redis (disposable; Postgres can rebuild what matters):
+
+| Key | Type | Purpose |
+|---|---|---|
+| `riders:geo` | GEO set | latest position of every rider |
+| `riders:seen` | sorted set (score = last ping time) | offline detection after 60 s |
+| `riders:seeded` | set | riders created by the test hook that have not pinged yet (used only as a fallback) |
+| `dispatch:queue`, `dispatch:queued` | list, set | orders waiting for dispatch, and a de-duplication set |
+| `rider:orders:{rider_id}` | set | orders a rider is carrying, so pings reach the right tracking streams |
+| `track:{order_id}` | pub/sub channel | live updates for the tracking stream |
+| `rl:*` | counters with expiry | rate limits |
+
 ## Order lifecycle
 `PLACED -> ACCEPTED -> READY -> PICKED_UP -> DELIVERED`, and `CANCELLED` from PLACED, ACCEPTED or READY.
 `orders.py` has two tables: `LEGAL` (which moves exist) and `ACTORS` (who may make each move). The order row is
@@ -46,7 +70,8 @@ whose last ping is older than 60 s is skipped in every query, and the sweeper re
    (nearest first), keeps those with a free slot (`capacity - active_orders - pending offers > 0`) who were not
    recently offered this order, and inserts one offer that expires in 30 s.
 3. A sweeper runs every second: it expires offers past their deadline and re-queues those orders; every 3 s it
-   re-queues READY orders that have no live offer. Postgres is the truth, so a lost queue entry or a restart
+   re-queues the 60 oldest READY orders that have no live offer (a batch, so a long waiting list does not burn
+   CPU). Riders who really sent a location ping are always tried before riders the test hook placed that never pinged. Postgres is the truth, so a lost queue entry or a restart
    cannot strand an order.
 
 If no rider takes a READY order within 15 minutes (`GIVE_UP_MINUTES`), the sweeper cancels it, so abandoned orders
@@ -73,8 +98,8 @@ recomputed on each event from the rider's live position (see README for the form
 
 ## Payments (M6)
 `X-Signature: t=<unix>,v1=<hmac>`. The HMAC-SHA256 covers `"<t>.<raw body>"`. Verified before parsing, compared in
-constant time. A correctly signed request older than 5 minutes is rejected (replay). The event id is a primary key
-in `payment_events`, so a re-delivered event is acknowledged (`duplicate: true`) but has no second effect.
+constant time. A correctly signed request older than 5 minutes is rejected (replay). The pair (event id, order id) is
+unique in `payment_events`, so a re-delivered event is acknowledged (`duplicate: true`) but has no second effect.
 The paid amount must equal the order total.
 
 ## AI support (M7)
