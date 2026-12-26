@@ -3,7 +3,7 @@ and over-capacity while it runs.
 
   python scripts/simulate.py https://your-app.onrender.com --orders 200 --riders 100 --duration 120
 Riders ping every --ping seconds (5 in production) and move --step degrees per ping (a simulated speed)."""
-import argparse, os, random, sys, threading, time
+import argparse, json, os, random, sys, threading, time, uuid
 from concurrent.futures import ThreadPoolExecutor
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "tests"))
@@ -21,6 +21,25 @@ args = ap.parse_args()
 
 CENTER = (22.40, 78.48)  # its own corner of the map
 api, lock, stop = Api(args.base), threading.Lock(), threading.Event()
+retried = 0
+_call = api.call
+
+
+def call_with_retry(*a, **kw):
+    """A real client retries when the connection drops. Every call here is safe to repeat:
+    orders carry an Idempotency-Key, the payment event id is fixed, and accept/status calls are idempotent."""
+    global retried
+    for attempt in range(5):
+        try:
+            return _call(*a, **kw)
+        except Exception:
+            with lock:
+                retried += 1
+            time.sleep(0.5 * (attempt + 1))
+    return _call(*a, **kw)
+
+
+api.call = call_with_retry
 assigned_by, ready_at, latencies, delivered, conflicts = {}, {}, [], set(), []
 max_carry = 0
 created = 0
@@ -81,11 +100,13 @@ def place_order(i):
     cust, rest = random.choice(actors["customers"]), random.choice(actors["restaurants"])
     s, o = api.call("POST", "/api/orders", {"restaurant_id": rest["id"], "total": random.randint(100, 900),
                     "lat": CENTER[0] + random.uniform(-0.02, 0.02), "lng": CENTER[1] + random.uniform(-0.02, 0.02)},
-                    cust["token"])
+                    cust["token"], {"Idempotency-Key": uuid.uuid4().hex})
     if s != 201:
         print("order failed:", s, o)
         return
-    api.pay(o)
+    paid = {"id": "evt_" + uuid.uuid4().hex, "type": "payment.succeeded", "data": {"order_id": o["id"], "amount": o["total"]}}
+    raw = json.dumps(paid).encode()
+    api.call("POST", "/api/payments/webhook", raw=raw, headers={"X-Signature": api.sign(raw)})
     time.sleep(random.uniform(1, 3))  # the kitchen cooks
     with lock:
         ready_at[o["id"]] = time.time()
@@ -115,6 +136,7 @@ print(f"orders created {created}/{args.orders}, assigned {len(assigned_by)}, del
 print(f"most orders any rider carried at once: {max_carry} (capacity {args.capacity})")
 print(f"READY -> rider accepted: median {pct(0.5):.1f}s, 95th percentile {pct(0.95):.1f}s")
 print(f"double assignments / capacity breaches: {len(conflicts)}")
+print(f"requests retried after a dropped connection: {retried}")
 for c in conflicts[:5]:
     print("  ", c)
 ok = not conflicts and len(delivered) == args.orders and max_carry <= args.capacity
