@@ -3,8 +3,30 @@
 Order dispatch and live tracking backend: FastAPI, Postgres, Redis. Design notes: [ARCHITECTURE.md](ARCHITECTURE.md).
 Interactive API docs (OpenAPI) at `/docs`.
 
-## Run locally
+## Setup
+Live deployment: https://tomato-live-gtg4.onrender.com (docs at `/docs`, health at `/health`).
+
+**With Docker** (Postgres, Redis and the API):
+
     docker compose up --build        # API on http://localhost:8000
+
+**Without Docker:** needs Python 3.12, a Postgres database and Redis.
+
+    pip install -r requirements.txt
+    cp .env.example .env             # fill in DATABASE_URL, JWT_SECRET, WEBHOOK_SECRET (export them in your shell)
+    uvicorn app.main:app --port 8000
+
+Tables are created automatically at startup. All variables are listed in `.env.example` and below.
+
+## Test logins
+There are no built-in passwords. Create accounts yourself:
+
+- **Register:** `POST /api/auth/register` with `{"email": "a@b.com", "password": "password123", "role": "customer"}`
+  (roles: `customer`, `restaurant`, `rider`). `POST /api/auth/login` returns a token.
+- **Ready-made actors with tokens** (needs `ENABLE_EVAL_HOOKS=true`, which the live deployment has):
+  `POST /api/eval/actors` with `{"riders": 2, "restaurants": 1, "customers": 1, "admins": 1, "near": {"lat": 17.4, "lng": 78.48}}`.
+- **Admin:** cannot self-register. Use `"admins": 1` in the call above, or set `ADMIN_EMAIL` and `ADMIN_PASSWORD`.
+- In `/docs`, click **Authorize** and paste a token to try the endpoints.
 
 ## Environment
 | Name | Purpose |
@@ -58,5 +80,35 @@ picked up), at 22 km/h with a 1.35 road factor.
     python tests/test_classify.py       # delay classifier (no server needed)
     python scripts/simulate.py URL --orders 200 --riders 100 --duration 120   # load simulator
 
-## Bonus
-Rate limiting (login, register, support). Not built: order batching, surge-aware assignment.
+## Feature status
+| Item | Status |
+|---|---|
+| M1 Auth, roles, validation, one error format | Done (JWT, 4 roles, `{"error": {...}}` everywhere, shown in `/docs`) |
+| M2 State machine, idempotent order creation | Done, tested (`tests/day2_check.py`) |
+| M3 Rider locations in Redis GEO, offline after 60 s | Done, tested |
+| M4 Dispatch: nearest rider, 30 s offers, race-safe | Done, tested with parallel accepts and a 20-order stampede (`tests/day3_check.py`) |
+| M5 Live tracking (SSE) with ETA | Done, tested (`tests/day4_check.py`) |
+| M6 Payment webhook: signature, replay, idempotency | Done, tested |
+| M7 AI support through tool calls + delay classification | Done. Tools: `get_order_details`, `list_my_orders`. Without `ANTHROPIC_API_KEY` (the live deployment's current setting) answers come from the same tools via a rule-based path. Delay classifier and `GET /api/admin/delays` for ops |
+| G1 Integration tests for dispatch races | Done (black-box scripts against a running server, no pytest) |
+| G2 Simulator (200+ orders, 100 moving riders) | Done (`scripts/simulate.py`). Zero double assignments in every run, including 300 orders / 100 riders on a 0.1 CPU free instance |
+| Bonus: rate limiting | Done for login, register and support |
+| Bonus: order batching, surge-aware assignment | Not built |
+
+Known limits: API and workers share one process; Redis runs inside the container, so a restart clears rider
+locations until the next ping (5 s) and dispatch recovers from Postgres. On a small free instance, 300 orders in 2
+minutes slows dispatch (95th percentile about 16 s in my last run) although correctness holds.
+
+## AI usage log
+I used **Claude (Anthropic)** as a pair-programming assistant throughout this project, in a chat conversation. What it did:
+- Proposed the architecture (Postgres as source of truth, Redis for locations and the queue, SSE for tracking) and wrote
+  the first version of the code, tests, simulator, Dockerfile and docs, which I then ran.
+- Helped diagnose failures from my test output (for example a stale-order interference bug, a webhook event-id
+  collision, and a connection-drop problem on the free instance) and wrote the fixes.
+
+What I did myself: created the GitHub repo, Neon database and Render deployment, ran every test against the live site,
+changed the secrets, read the code and architecture notes to prepare for the walkthrough, and decided what to submit.
+
+AI inside the product: the support endpoint can call Claude (`claude-haiku-5-5`) with two lookup tools; its answer is
+rejected in favour of a rule-based one if it skips the tools, contradicts the data, or the API fails.
+
